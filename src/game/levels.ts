@@ -1,5 +1,5 @@
 // Progressive Level: Jedes Level ist eine feste Strecke, die mit jedem Level länger,
-// schneller und dichter wird. Endlos per Formel statt fester Tabelle. Innerhalb eines
+// schneller und dichter wird – bewusst sanft, damit auch 4-Jährige mitkommen. Endlos per Formel statt fester Tabelle. Innerhalb eines
 // Levels zieht die Schwierigkeit zusätzlich leicht an (siehe `progress`-Parameter).
 
 import type { ObstacleWeights } from "./obstacles";
@@ -17,7 +17,7 @@ export interface LevelConfig {
   level: number;
   /** Levellänge in Metern. */
   distance: number;
-  /** Multiplikator fürs Welt-/Jäger-Tempo am Levelanfang. */
+  /** Multiplikator fürs Welttempo am Levelanfang. */
   speedMultiplier: number;
   /** Multiplikator für den Abstand zwischen Hindernis-Spawns (kleiner = häufiger). */
   spawnIntervalMultiplier: number;
@@ -33,17 +33,16 @@ export function getLevelConfig(level: number): LevelConfig {
   // Level 1: nur Sprung-Hindernisse. Ab Level 2 Flugsaurier zum Ducken, ab Level 3
   // zusätzlich tiefhängende Lianen – danach wird nur noch die Mischung dichter.
   const obstacleWeights: ObstacleWeights = { stone: 1, bush: 1, fern: 1, horsetail: 0.7 };
-  if (level >= 2) obstacleWeights.pterodactyl = 0.8;
+  if (level >= 2) obstacleWeights.pterodactyl = 0.5;
   if (level >= 3) {
-    obstacleWeights.pterodactyl = 1;
-    obstacleWeights.vine = 0.7;
+    obstacleWeights.vine = 0.5;
   }
 
   return {
     level,
-    distance: 400 + n * 120,
-    speedMultiplier: Math.min(1.8, 1 + n * 0.08),
-    spawnIntervalMultiplier: Math.max(0.45, 1 - n * 0.07),
+    distance: Math.min(600, 300 + n * 40),
+    speedMultiplier: Math.min(1.4, 1 + n * 0.04),
+    spawnIntervalMultiplier: Math.max(0.8, 1 - n * 0.04),
     obstacleWeights,
     meteorIntervalStart: Math.max(4, 9 - n * 0.6),
     meteorIntervalEnd: Math.max(1.2, 3 - n * 0.2),
@@ -52,12 +51,12 @@ export function getLevelConfig(level: number): LevelConfig {
 
 /** Tempo-Multiplikator innerhalb eines Levels (progress 0..1 = Anteil der Strecke). */
 export function getSpeedMultiplier(config: LevelConfig, progress: number): number {
-  return config.speedMultiplier * (1 + 0.1 * progress);
+  return config.speedMultiplier * (1 + 0.05 * progress);
 }
 
 /** Spawn-Abstands-Multiplikator innerhalb eines Levels (progress 0..1). */
 export function getSpawnIntervalMultiplier(config: LevelConfig, progress: number): number {
-  return config.spawnIntervalMultiplier * (1 - 0.15 * progress);
+  return config.spawnIntervalMultiplier * (1 - 0.12 * progress);
 }
 
 /** Meteoriten-Takt innerhalb eines Levels: wird mit dem Fortschritt immer kürzer. */

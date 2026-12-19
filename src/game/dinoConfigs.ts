@@ -7,8 +7,8 @@ export const ANKYLOSAURUS: DinoConfig = {
   spriteUrl: "/dinos/ankylosaurus.svg", // Platzhalter-Pfad, echtes Sprite folgt später
   color: "#5b8a4a",
   speed: 0.9, // etwas langsamer/träger als der Jäger
-  jumpHeight: 0.85,
-  duckDuration: 0.8,
+  jumpHeight: 0.95,
+  duckDuration: 1,
   specialAbility: {
     id: "armor-roll",
     name: "Panzer-Rolle",
@@ -23,7 +23,7 @@ export const TRICERATOPS: DinoConfig = {
   color: "#8a6a3d",
   speed: 0.95, // etwas flinker als der Ankylosaurus
   jumpHeight: 1,
-  duckDuration: 0.45, // duckt dank Nackenschild besonders schnell
+  duckDuration: 0.9, // duckt dank Nackenschild besonders schnell
   specialAbility: {
     id: "quick-duck",
     name: "Blitz-Duck",
@@ -36,9 +36,9 @@ export const STEGOSAURUS: DinoConfig = {
   name: "Stegosaurus",
   spriteUrl: "/dinos/stegosaurus.svg",
   color: "#5c6b73",
-  speed: 0.82, // langsam & schwer – der Jäger holt am schnellsten auf
-  jumpHeight: 0.7,
-  duckDuration: 1, // geht lange in Deckung
+  speed: 0.82, // langsam & schwer – den Jäger schüttelt er am langsamsten wieder ab
+  jumpHeight: 0.9,
+  duckDuration: 1.2, // geht lange in Deckung
   specialAbility: {
     id: "tail-spikes",
     name: "Schwanzstacheln",

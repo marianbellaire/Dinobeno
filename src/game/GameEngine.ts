@@ -4,7 +4,6 @@ import {
   BASE_GAME_SPEED,
   BERRY_BONUS_POINTS,
   BOOST_DURATION_SECONDS,
-  BOOST_SPEED_BONUS,
   INVINCIBILITY_SECONDS,
   MIN_OBSTACLE_GAP_SECONDS,
   MIN_OBSTACLE_SWITCH_GAP_SECONDS,
@@ -21,9 +20,10 @@ import { pickRandomHunter } from "./dinoConfigs";
 import { drawHunter } from "./draw/hunter";
 import { drawPlayer } from "./draw/player";
 import { drawCelebrationParticles, drawMeteor, drawVolcano } from "./draw/effects";
-import { drawBackground, drawObstacle, drawPickup } from "./draw/world";
+import { drawBackground, drawObstacle, drawObstacleHint, drawPickup } from "./draw/world";
 import {
   biteAndRetreat,
+  closeIn,
   createHunterState,
   eatMeteor,
   getHunterMouth,
@@ -52,6 +52,7 @@ import {
 } from "./obstacles";
 import { createPickupSpawner, getPickupRect, type Pickup } from "./pickups";
 import {
+  bufferJump,
   createPlayerState,
   duck,
   getPlayerRect,
@@ -63,7 +64,7 @@ import {
 import { createTailState, updateTail } from "./tail";
 import type { DinoConfig } from "./types";
 
-const PLAYER_HITBOX_INSET = 0.12;
+const PLAYER_HITBOX_INSET = 0.18;
 const PLAYER_TAIL_SEGMENTS = 6;
 const HUNTER_TAIL_SEGMENTS = 7;
 /** Ab diesem Abstand zum Maul reißt der Jäger es für den Meteoriten auf. */
@@ -79,10 +80,12 @@ function randomBetween(min: number, max: number): number {
 }
 
 export interface GameEngineCallbacks {
+  /** Der Spieler ist wirklich abgesprungen (nicht bei Tippen in der Luft). */
+  onJump?: () => void;
   /** Ein Treffer ist passiert (Hindernis oder Jäger-Biss) – auch wenn ein Schild ihn
    *  abgefangen hat. Für Sound-Feedback: Jäger-Bisse klingen anders als Hindernisse. */
   onHit?: (source: HitSource) => void;
-  /** Ein Leben wurde abgezogen (Hindernis-Treffer oder Jäger hat aufgeholt). */
+  /** Ein Leben wurde abgezogen (Jäger hat zugebissen). */
   onLifeLost?: (livesRemaining: number) => void;
   /** 0 Leben erreicht – Spiel vorbei. */
   onGameOver?: (finalScore: number) => void;
@@ -159,8 +162,13 @@ export class GameEngine {
   }
 
   jump() {
-    if (this.status !== "playing") return;
+    if (this.status !== "playing" || this.phase === "levelComplete") return;
+    if (this.player.isJumping) {
+      this.player = bufferJump(this.player);
+      return;
+    }
     this.player = jump(this.player, this.playerDino);
+    this.callbacks.onJump?.();
   }
 
   /** `held` = Taste/Knopf wird gehalten (Ducken bis zum Loslassen), sonst Swipe. */
@@ -214,6 +222,10 @@ export class GameEngine {
     this.celebration = createCelebration(visibleWorldWidth * 0.64);
     this.hunter = retreat(this.hunter);
     this.meteors = [];
+    // Hindernisse vom rechten Rand, die erst nach der Feier ankämen, entfernen: Der Dino
+    // hüpft dann evtl. noch, und man könnte nicht rechtzeitig reagieren.
+    const reach = BASE_GAME_SPEED * this.levelConfig.speedMultiplier * (LEVEL_CELEBRATION_SECONDS - 0.5);
+    this.obstacles = this.obstacles.filter((o) => o.x < this.playerX + reach);
     this.lives = Math.min(STARTING_LIVES, this.lives + 1);
     this.score += LEVEL_BONUS_POINTS * this.level;
     this.callbacks.onLevelComplete?.(this.level, this.lives);
@@ -238,7 +250,6 @@ export class GameEngine {
     const progress = this.levelProgress;
     const speedMultiplier = getSpeedMultiplier(this.levelConfig, progress);
     const gameSpeed = BASE_GAME_SPEED * speedMultiplier;
-    const playerSpeedBonus = this.boostTimeRemaining > 0 ? BOOST_SPEED_BONUS : 0;
     this.scroll += gameSpeed * dt;
 
     if (!celebrating) {
@@ -251,12 +262,12 @@ export class GameEngine {
       this.player = jump(this.player, this.playerDino, 0.55);
     }
     this.player = updatePlayer(this.player, dt);
+    if (this.player.jumpBufferRemaining > 0 && !this.player.isJumping) this.jump();
 
     const hunterX = this.playerX - this.hunter.gap;
     const mouth = getHunterMouth(hunterX, this.hunter);
     this.hunter = updateHunter(this.hunter, this.playerDino, this.hunterDino, dt, {
-      speedMultiplier,
-      playerSpeedBonus,
+      boosting: this.boostTimeRemaining > 0,
       mealIncoming: this.meteors.some((m) => distanceToTarget(m, mouth) < METEOR_JAW_DISTANCE),
     });
 
@@ -293,9 +304,8 @@ export class GameEngine {
 
     if (hasHunterCaughtUp(this.hunter)) {
       this.hunter = biteAndRetreat(this.hunter);
-      if (this.invincibleTimeRemaining <= 0) {
-        this.registerHit("hunter");
-      }
+      // Zählt auch während des Blinkens: Der Biss folgt ja gerade auf einen Hindernistreffer.
+      this.registerBite();
     }
 
     if (this.status === "playing" && this.levelDistance >= this.levelConfig.distance) {
@@ -374,21 +384,25 @@ export class GameEngine {
     this.meteors = remaining;
   }
 
-  /**
-   * Zieht ein Leben ab, startet die Invincibility-Frames und meldet ggf. Game Over.
-   * Ist ein Schild aktiv, wird stattdessen nur der Schild verbraucht.
-   */
-  private registerHit(source: HitSource) {
+  /** Meldet einen Treffer und startet das Blinken. Gibt true zurück, wenn ein Schild ihn abfängt. */
+  private absorbHit(source: HitSource): boolean {
     this.callbacks.onHit?.(source);
+    this.invincibleTimeRemaining = INVINCIBILITY_SECONDS;
+    const absorbed = this.hasShield;
+    this.hasShield = false;
+    return absorbed;
+  }
 
-    if (this.hasShield) {
-      this.hasShield = false;
-      this.invincibleTimeRemaining = INVINCIBILITY_SECONDS;
-      return;
-    }
+  /** Hindernis getroffen: kostet kein Herz, aber der Jäger rückt näher. */
+  private registerObstacleHit() {
+    if (!this.absorbHit("obstacle")) this.hunter = closeIn(this.hunter);
+  }
+
+  /** Jäger hat zugebissen: kostet ein Herz, beim letzten ist das Spiel vorbei. */
+  private registerBite() {
+    if (this.absorbHit("hunter")) return;
 
     this.lives -= 1;
-    this.invincibleTimeRemaining = INVINCIBILITY_SECONDS;
 
     if (this.lives <= 0) {
       this.lives = 0;
@@ -405,7 +419,7 @@ export class GameEngine {
     for (const obstacle of this.obstacles) {
       if (rectsOverlap(playerRect, getObstacleHitbox(obstacle))) {
         this.obstacles = this.obstacles.filter((o) => o.id !== obstacle.id);
-        this.registerHit("obstacle");
+        this.registerObstacleHit();
         break; // ein Treffer pro Frame reicht
       }
     }
@@ -446,6 +460,7 @@ export class GameEngine {
 
     for (const obstacle of this.obstacles) {
       drawObstacle(ctx, obstacle, t);
+      if (obstacle.x + obstacle.config.width > this.playerX) drawObstacleHint(ctx, obstacle, t);
     }
 
     for (const pickup of this.pickups) {

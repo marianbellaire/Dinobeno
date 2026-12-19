@@ -4,6 +4,7 @@ import {
   FAST_FALL_START_VELOCITY,
   GRAVITY,
   GROUND_Y,
+  JUMP_BUFFER_SECONDS,
   MIN_DUCK_SECONDS,
   PLAYER_DUCK_HEIGHT,
   PLAYER_HEIGHT,
@@ -24,6 +25,10 @@ export interface PlayerState {
   fastFalling: boolean;
   /** Verbleibende Sekunden der Mindest-Duck-Zeit (endet erst, wenn auch losgelassen). */
   duckTimeRemaining: number;
+  /** > 0: In der Luft wurde Ducken ausgelöst – nach der Landung so lange ducken. */
+  landingDuckSeconds: number;
+  /** > 0: Sprung kurz vor der Landung gedrückt, wird direkt danach ausgeführt. */
+  jumpBufferRemaining: number;
 }
 
 export function createPlayerState(): PlayerState {
@@ -35,6 +40,8 @@ export function createPlayerState(): PlayerState {
     duckHeld: false,
     fastFalling: false,
     duckTimeRemaining: 0,
+    landingDuckSeconds: 0,
+    jumpBufferRemaining: 0,
   };
 }
 
@@ -47,21 +54,31 @@ export function jump(state: PlayerState, dino: DinoConfig, strength = 1): Player
     isDucking: false,
     duckHeld: false,
     duckTimeRemaining: 0,
+    landingDuckSeconds: 0,
+    jumpBufferRemaining: 0,
     velocityY: BASE_JUMP_VELOCITY * dino.jumpHeight * strength,
   };
+}
+
+/** Merkt sich einen Sprungwunsch in der Luft (siehe GameEngine.jump/update). */
+export function bufferJump(state: PlayerState): PlayerState {
+  return { ...state, jumpBufferRemaining: JUMP_BUFFER_SECONDS };
 }
 
 /**
  * Startet einen Duck-Vorgang. `held` = solange gedrückt (Taste/Knopf), sonst nur für
  * die Mindest-Duck-Zeit des Dinos (Swipe). In der Luft löst Ducken einen schnellen
- * Fall aus; wird dabei weiter gehalten, duckt der Dino direkt bei der Landung.
+ * Fall aus, und der Dino duckt direkt nach der Landung.
  */
 export function duck(state: PlayerState, dino: DinoConfig, held: boolean): PlayerState {
+  const duckSeconds = Math.max(dino.duckDuration, MIN_DUCK_SECONDS);
   if (state.isJumping) {
     return {
       ...state,
       fastFalling: true,
       duckHeld: held,
+      landingDuckSeconds: duckSeconds,
+      jumpBufferRemaining: 0,
       velocityY: Math.max(state.velocityY, FAST_FALL_START_VELOCITY),
     };
   }
@@ -69,7 +86,7 @@ export function duck(state: PlayerState, dino: DinoConfig, held: boolean): Playe
     ...state,
     isDucking: true,
     duckHeld: held,
-    duckTimeRemaining: Math.max(dino.duckDuration, MIN_DUCK_SECONDS),
+    duckTimeRemaining: duckSeconds,
   };
 }
 
@@ -82,13 +99,19 @@ export function releaseDuck(state: PlayerState): PlayerState {
 export function updatePlayer(state: PlayerState, dt: number): PlayerState {
   let next = state;
 
+  if (next.jumpBufferRemaining > 0) {
+    next = { ...next, jumpBufferRemaining: Math.max(0, next.jumpBufferRemaining - dt) };
+  }
+
   if (next.isJumping) {
     const gravity = GRAVITY * (next.fastFalling ? FAST_FALL_GRAVITY_MULTIPLIER : 1);
     const velocityY = next.velocityY + gravity * dt;
     const height = next.height - next.velocityY * dt;
     if (height <= 0) {
       next = { ...next, height: 0, velocityY: 0, isJumping: false, fastFalling: false };
-      if (next.duckHeld) next = { ...next, isDucking: true, duckTimeRemaining: 0 };
+      if (next.landingDuckSeconds > 0) {
+        next = { ...next, isDucking: true, duckTimeRemaining: next.landingDuckSeconds, landingDuckSeconds: 0 };
+      }
     } else {
       next = { ...next, height, velocityY };
     }

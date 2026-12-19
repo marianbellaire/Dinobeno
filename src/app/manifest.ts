@@ -12,6 +12,7 @@ export default function manifest(): MetadataRoute.Manifest {
       "Side-Scroller-Endless-Runner: als Ankylosaurus, Triceratops oder Stegosaurus dem Jäger entkommen.",
     start_url: "/",
     display: "standalone",
+    orientation: "landscape",
     background_color: "#bfe6ff", // Himmel-Farbe aus dem Spiel (siehe draw.ts)
     theme_color: "#5b8a4a", // Ankylosaurus-Grün
     icons: [

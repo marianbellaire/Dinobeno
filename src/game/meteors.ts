@@ -1,6 +1,6 @@
 // Herabstürzende Meteoriten, die ausschließlich der Jäger frisst. Sie haben keinerlei
 // Wirkung auf den Spieler (nicht Teil der Kollisionsprüfung) und steuern zielsicher
-// auf das Maul des Jägers zu – je mehr er frisst, desto größer und schneller wird er.
+// auf das Maul des Jägers zu – je mehr er frisst, desto größer wird er.
 
 import { METEOR_SIZE, METEOR_SPEED } from "./constants";
 

@@ -1,9 +1,11 @@
 import {
   GROUND_Y,
-  HUNTER_BASE_CATCH_UP_RATE,
+  HUNTER_APPROACH_SPEED,
+  HUNTER_BOOST_RECOVERY_SPEED,
   HUNTER_HEIGHT,
+  HUNTER_HIT_STEP,
+  HUNTER_RECOVERY_SPEED,
   HUNTER_RETREAT_SPEED,
-  HUNTER_SCALE_SPEED_FACTOR,
   HUNTER_WIDTH,
   INITIAL_HUNTER_GAP,
   JAW_FULL_OPEN_GAP,
@@ -15,8 +17,10 @@ import {
 import type { DinoConfig } from "./types";
 
 export interface HunterState {
-  /** Abstand zum Spieler in logischen px (schrumpft über Zeit, wächst kurz beim Boost). */
+  /** Abstand zum Spieler in logischen px. */
   gap: number;
+  /** Abstand, auf den `gap` zugleitet: sinkt bei Fehlern, erholt sich mit der Zeit. */
+  targetGap: number;
   /** Größenfaktor – wächst mit jedem verschlungenen Meteoriten, pro Level zurückgesetzt. */
   scale: number;
   /** true nach einem Biss bzw. während der Level-Feier: fällt bis zum Startabstand zurück. */
@@ -32,6 +36,7 @@ export interface HunterState {
 export function createHunterState(): HunterState {
   return {
     gap: INITIAL_HUNTER_GAP,
+    targetGap: INITIAL_HUNTER_GAP,
     scale: 1,
     retreating: false,
     jawOpen: 0,
@@ -57,23 +62,16 @@ export function getHunterMouth(hunterX: number, state: HunterState): { x: number
 }
 
 export interface HunterUpdateOptions {
-  /** Welt-/Jäger-Tempo-Multiplikator aus der Levelkurve (siehe levels.ts). */
-  speedMultiplier: number;
-  /** Tempo-Boost des Spielers (⚡-Powerup). */
-  playerSpeedBonus: number;
+  /** ⚡-Boost aktiv: Der Jäger fällt deutlich schneller zurück. */
+  boosting: boolean;
   /** Ein Meteorit ist kurz vor dem Maul – Maul schon mal aufreißen. */
   mealIncoming: boolean;
 }
 
 /**
- * Lässt den Abstand zum Spieler schrumpfen – der Jäger ist per Dino-Config schneller
- * als der (trägere) Spieler-Dino, daher nähert er sich über die Zeit kontinuierlich an.
- * Ein größerer Jäger (Meteoriten gefressen) holt zusätzlich schneller auf.
- *
- * `playerSpeedBonus` (Tempo-Boost-Powerup, siehe constants.ts) wird auf die effektive
- * Spieler-Geschwindigkeit addiert. Wird der Spieler dadurch rechnerisch schneller als
- * der Jäger, wird die "Annäherungsrate" negativ und der Abstand wächst wieder – bis
- * maximal zum Anfangsabstand (der Jäger holt nie mehr als seinen Startvorsprung auf).
+ * Der Jäger hält Abstand und kommt nur durch Fehler näher (siehe `closeIn`). `gap`
+ * gleitet dabei weich auf `targetGap` zu. Läuft der Spieler fehlerfrei weiter, wächst
+ * `targetGap` langsam wieder bis zum Ruheabstand – bei flinkeren Dinos etwas schneller.
  */
 export function updateHunter(
   state: HunterState,
@@ -84,16 +82,18 @@ export function updateHunter(
 ): HunterState {
   let { gap, retreating } = state;
 
+  const recoverySpeed = options.boosting
+    ? HUNTER_BOOST_RECOVERY_SPEED
+    : HUNTER_RECOVERY_SPEED * (playerDino.speed / hunterDino.speed);
+  const targetGap = Math.min(INITIAL_HUNTER_GAP, state.targetGap + recoverySpeed * dt);
+
   if (retreating) {
-    gap += HUNTER_RETREAT_SPEED * dt;
+    gap = Math.min(INITIAL_HUNTER_GAP, gap + HUNTER_RETREAT_SPEED * dt);
     if (gap >= INITIAL_HUNTER_GAP) retreating = false;
   } else {
-    const relativeSpeed = hunterDino.speed - (playerDino.speed + options.playerSpeedBonus);
-    const sizeFactor = 1 + (state.scale - 1) * HUNTER_SCALE_SPEED_FACTOR;
-    const catchUpRate = HUNTER_BASE_CATCH_UP_RATE * relativeSpeed * options.speedMultiplier * sizeFactor;
-    gap -= catchUpRate * dt;
+    const step = HUNTER_APPROACH_SPEED * dt;
+    gap += Math.min(step, Math.max(-step, targetGap - gap));
   }
-  gap = Math.min(gap, INITIAL_HUNTER_GAP);
 
   const snapTimer = Math.max(0, state.snapTimer - dt);
   const effectiveGap = gap - HUNTER_WIDTH * (state.scale - 1);
@@ -109,6 +109,7 @@ export function updateHunter(
   return {
     ...state,
     gap,
+    targetGap,
     retreating,
     jawOpen,
     snapTimer,
@@ -120,14 +121,19 @@ export function hasHunterCaughtUp(state: HunterState): boolean {
   return !state.retreating && getEffectiveGap(state) <= MIN_HUNTER_GAP;
 }
 
+/** Spieler hat ein Hindernis getroffen: Der Jäger rückt ein Stück näher. */
+export function closeIn(state: HunterState): HunterState {
+  return { ...state, targetGap: state.targetGap - HUNTER_HIT_STEP };
+}
+
 /** Nach einem Biss: Maul schnappt zu, dann fällt der Jäger zurück (Größe bleibt). */
 export function biteAndRetreat(state: HunterState): HunterState {
-  return { ...state, retreating: true, snapTimer: 0.3 };
+  return { ...state, targetGap: INITIAL_HUNTER_GAP, retreating: true, snapTimer: 0.3 };
 }
 
 /** Level geschafft: Jäger fällt zurück, ohne zu beißen. */
 export function retreat(state: HunterState): HunterState {
-  return { ...state, retreating: true };
+  return { ...state, targetGap: INITIAL_HUNTER_GAP, retreating: true };
 }
 
 /** Meteorit verschlungen: zuschnappen, wachsen (gedeckelt), Bauch glüht. */

@@ -24,7 +24,7 @@ export const OBSTACLE_TYPES: Record<ObstacleType, ObstacleTypeConfig> = {
   stone: { type: "stone", kind: "ground", width: 40, height: 34, hitboxInset: 0.15, hitboxInsetY: 5 },
   bush: { type: "bush", kind: "ground", width: 54, height: 38, hitboxInset: 0.16, hitboxInsetY: 6 },
   fern: { type: "fern", kind: "ground", width: 46, height: 48, hitboxInset: 0.2, hitboxInsetY: 8 },
-  horsetail: { type: "horsetail", kind: "ground", width: 28, height: 68, hitboxInset: 0.2, hitboxInsetY: 6 },
+  horsetail: { type: "horsetail", kind: "ground", width: 28, height: 56, hitboxInset: 0.2, hitboxInsetY: 6 },
   pterodactyl: { type: "pterodactyl", kind: "overhead", width: 62, height: 40, hitboxInset: 0.15, hitboxInsetY: 4 },
   vine: { type: "vine", kind: "overhead", width: 40, height: GROUND_Y - OVERHEAD_CLEARANCE, hitboxInset: 0.15, hitboxInsetY: 4 },
 };

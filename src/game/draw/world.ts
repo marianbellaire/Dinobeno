@@ -435,6 +435,37 @@ function drawVine(ctx: CanvasRenderingContext2D, x: number, y: number, w: number
  * Zeichnet ein Power-up/Ressource als Emoji auf einem leicht schwebenden, halb-
  * transparenten Kreis (bessere Lesbarkeit vor Himmel/Boden).
  */
+/** Großer, wippender Pfeil am Hindernis: grün hoch = springen, orange runter = ducken. */
+export function drawObstacleHint(ctx: CanvasRenderingContext2D, obstacle: Obstacle, t: number) {
+  const rect = getObstacleRect(obstacle);
+  const up = obstacle.config.kind === "ground";
+  const bob = Math.sin(t * 6) * 5;
+  // Lianen reichen bis zum oberen Bildrand, dort passt der Pfeil nur links daneben.
+  const hasRoomAbove = rect.y > 80;
+  const x = hasRoomAbove ? rect.x + rect.width / 2 : rect.x - 34;
+  const y = (hasRoomAbove ? rect.y - 42 : GROUND_Y - 120) + bob;
+
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(1, up ? -1 : 1);
+  ctx.beginPath();
+  ctx.moveTo(0, 26);
+  ctx.lineTo(24, 0);
+  ctx.lineTo(10, 0);
+  ctx.lineTo(10, -24);
+  ctx.lineTo(-10, -24);
+  ctx.lineTo(-10, 0);
+  ctx.lineTo(-24, 0);
+  ctx.closePath();
+  ctx.lineJoin = "round";
+  ctx.lineWidth = 7;
+  ctx.strokeStyle = "#ffffff";
+  ctx.stroke();
+  ctx.fillStyle = up ? "#22a447" : "#f07c1b";
+  ctx.fill();
+  ctx.restore();
+}
+
 export function drawPickup(ctx: CanvasRenderingContext2D, pickup: Pickup, t: number) {
   const { x } = pickup;
   const y = pickup.y + Math.sin(t * 4 + pickup.id) * 2.5;

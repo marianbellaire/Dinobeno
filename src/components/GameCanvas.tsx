@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { LOGICAL_HEIGHT, STARTING_LIVES, TOUCH_TARGET_SIZE } from "@/game/constants";
+import { LOGICAL_HEIGHT, MIN_VISIBLE_WORLD_WIDTH, STARTING_LIVES, TOUCH_TARGET_SIZE } from "@/game/constants";
 import { GameEngine } from "@/game/GameEngine";
 import { loadHighScore, saveHighScore } from "@/game/highscore";
 import { startMusic, setMusicMuted, stopMusic } from "@/game/music";
@@ -47,6 +47,8 @@ export default function GameCanvas() {
   const [celebratedLevel, setCelebratedLevel] = useState<number | null>(null);
   // Lazy-Init wie beim High-Score – der Wert wirkt sich erst nach dem Mount aus.
   const [muted, setMutedState] = useState(loadMuted);
+  // Hochformat: zu wenig Strecke sichtbar → Spiel pausiert, Dreh-Hinweis erscheint.
+  const [tooNarrow, setTooNarrow] = useState(false);
 
   useEffect(() => {
     setMuted(muted);
@@ -61,6 +63,7 @@ export default function GameCanvas() {
 
   const selectDino = useCallback((dino: DinoConfig) => {
     engineRef.current = new GameEngine(dino, {
+      onJump: () => playJump(),
       onHit: (source) => (source === "hunter" ? playHunterBite() : playHit()),
       onBerryCollected: () => playBerry(),
       onMeteorEaten: () => playGulp(),
@@ -101,10 +104,7 @@ export default function GameCanvas() {
   // Skalierungs-Infos werden bei jedem Resize neu berechnet und beim Zeichnen gelesen.
   const viewRef = useRef({ width: 0, height: 0, scale: 1, dpr: 1 });
 
-  const doJump = useCallback(() => {
-    playJump();
-    engineRef.current?.jump();
-  }, []);
+  const doJump = useCallback(() => engineRef.current?.jump(), []);
   /** `held` = Ducken, bis releaseDuck kommt (Taste/Knopf); sonst feste Zeit (Swipe). */
   const doDuck = useCallback((held: boolean) => engineRef.current?.duck(held), []);
   const doReleaseDuck = useCallback(() => engineRef.current?.releaseDuck(), []);
@@ -135,6 +135,7 @@ export default function GameCanvas() {
       canvas.height = Math.round(height * dpr);
 
       viewRef.current = { width, height, scale, dpr };
+      setTooNarrow(width / scale < MIN_VISIBLE_WORLD_WIDTH);
     };
 
     resize();
@@ -169,13 +170,15 @@ export default function GameCanvas() {
     };
   }, [doJump, doDuck, doReleaseDuck]);
 
-  // Touch-Gesten auf dem Canvas: Tap = Springen, Swipe nach unten = Ducken.
+  // Touch-Gesten auf dem Canvas: Berühren = sofort springen (nicht erst beim Loslassen).
+  // Wird daraus ein Swipe nach unten, bricht Ducken den Sprung ab (schneller Fall).
   const touchStartY = useRef<number | null>(null);
   const swipeHandled = useRef(false);
 
   const onTouchStart = (e: React.TouchEvent) => {
     touchStartY.current = e.touches[0].clientY;
     swipeHandled.current = false;
+    doJump();
   };
   const onTouchMove = (e: React.TouchEvent) => {
     if (touchStartY.current === null || swipeHandled.current) return;
@@ -186,7 +189,6 @@ export default function GameCanvas() {
     }
   };
   const onTouchEnd = () => {
-    if (!swipeHandled.current) doJump();
     touchStartY.current = null;
   };
 
@@ -202,6 +204,7 @@ export default function GameCanvas() {
     if (width === 0 || height === 0) return;
 
     const visibleWorldWidth = width / scale;
+    if (visibleWorldWidth < MIN_VISIBLE_WORLD_WIDTH) return; // pausiert, siehe Dreh-Hinweis
     engine.update(dt, visibleWorldWidth);
 
     // Score + Power-up-Status ändern sich jeden Frame – direkt ins DOM schreiben
@@ -240,6 +243,7 @@ export default function GameCanvas() {
         onTouchStart={onTouchStart}
         onTouchMove={onTouchMove}
         onTouchEnd={onTouchEnd}
+        onTouchCancel={onTouchEnd}
         aria-label="Dino be no! Spielfeld"
         role="img"
       />
@@ -324,7 +328,7 @@ export default function GameCanvas() {
             <button
               type="button"
               aria-label="Ducken"
-              className="pointer-events-auto flex items-center justify-center rounded-full bg-white/80 text-2xl font-bold text-slate-700 shadow-lg active:scale-95"
+              className="pointer-events-auto flex items-center justify-center rounded-full bg-white/60 text-4xl font-bold text-slate-700 shadow-lg active:scale-95"
               style={{ width: TOUCH_TARGET_SIZE, height: TOUCH_TARGET_SIZE }}
               onPointerDown={(e) => {
                 e.preventDefault();
@@ -340,7 +344,7 @@ export default function GameCanvas() {
             <button
               type="button"
               aria-label="Springen"
-              className="pointer-events-auto flex items-center justify-center rounded-full bg-white/80 text-2xl font-bold text-slate-700 shadow-lg active:scale-95"
+              className="pointer-events-auto flex items-center justify-center rounded-full bg-white/60 text-4xl font-bold text-slate-700 shadow-lg active:scale-95"
               style={{ width: TOUCH_TARGET_SIZE, height: TOUCH_TARGET_SIZE }}
               onPointerDown={(e) => {
                 e.preventDefault();
@@ -351,6 +355,17 @@ export default function GameCanvas() {
             </button>
           </div>
         </>
+      )}
+
+      {playerDino && tooNarrow && gameOverScore === null && (
+        <div
+          role="status"
+          className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-sky-100 p-6 text-center text-slate-800"
+        >
+          <p className="text-7xl">🔄</p>
+          <p className="text-2xl font-bold">Bitte Handy drehen</p>
+          <p className="text-slate-600">Quer siehst du die Hindernisse früher.</p>
+        </div>
       )}
 
       {!playerDino && <DinoSelectScreen onSelect={selectDino} />}

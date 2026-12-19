@@ -16,33 +16,51 @@ export const PLAYER_WIDTH = 84;
 export const PLAYER_HEIGHT = 58;
 export const PLAYER_DUCK_HEIGHT = 34;
 
-export const GRAVITY = 2600; // px/s²
-export const BASE_JUMP_VELOCITY = -980; // px/s (negativ = nach oben)
+// Bewusst schwebender Sprung (ca. 1 s Luftzeit): Das Zeitfenster für den richtigen
+// Absprung ist Luftzeit minus Überflugzeit – nur das Welttempo zu senken würde es
+// verkleinern statt vergrößern.
+export const GRAVITY = 1400; // px/s²
+export const BASE_JUMP_VELOCITY = -760; // px/s (negativ = nach oben)
 
-export const BASE_GAME_SPEED = 320; // px/s, Grundtempo der Welt (Boden-Scroll)
+export const BASE_GAME_SPEED = 240; // px/s, Grundtempo der Welt (Boden-Scroll)
 
 // Mindestdauer eines Duck-Vorgangs, auch wenn ein Dino-Config einen kleineren Wert hat.
-export const MIN_DUCK_SECONDS = 0.3;
+export const MIN_DUCK_SECONDS = 0.9;
+// Tippen so kurz vor der Landung wird gemerkt und löst direkt danach den Sprung aus.
+export const JUMP_BUFFER_SECONDS = 0.2;
 // Ducken in der Luft = schneller Fall: Schwerkraft-Faktor + maximal erlaubte
 // Aufwärtsgeschwindigkeit beim Auslösen (bremst einen laufenden Sprung sofort ab).
 export const FAST_FALL_GRAVITY_MULTIPLIER = 2.6;
 export const FAST_FALL_START_VELOCITY = 200; // px/s nach unten
 
 // Mindestgröße für Touch-Buttons (Vorgabe: min. 44x44px).
-export const TOUCH_TARGET_SIZE = 64;
+export const TOUCH_TARGET_SIZE = 96;
 
-// --- Jäger (Velociraptor) ---
+// Ist weniger Weltbreite sichtbar (Handy im Hochformat), kommen Hindernisse zu plötzlich
+// ins Bild – das Spiel pausiert dann und bittet, das Gerät zu drehen.
+export const MIN_VISIBLE_WORLD_WIDTH = 600;
+
+// --- Jäger ---
+// Er holt nicht von allein auf, sondern nur, wenn der Spieler ein Hindernis trifft.
 export const HUNTER_WIDTH = 74;
 export const HUNTER_HEIGHT = 52;
-// Anfangsabstand des Jägers zum Spieler in logischen px.
-export const INITIAL_HUNTER_GAP = 450;
+// Ruheabstand des Jägers zum Spieler in logischen px (lauert am linken Bildrand).
+export const INITIAL_HUNTER_GAP = 210;
+// So viel näher rückt er pro getroffenem Hindernis (3 Fehler kurz hintereinander = Biss).
+export const HUNTER_HIT_STEP = 60;
+// Tempo, mit dem er sichtbar auf den neuen Abstand aufholt.
+export const HUNTER_APPROACH_SPEED = 150; // px/s
+// Tempo, mit dem er bei fehlerfreiem Lauf wieder zurückfällt (× Spieler-/Jäger-Tempo) …
+export const HUNTER_RECOVERY_SPEED = 6.5; // px/s
+// … und während eines ⚡-Boosts.
+export const HUNTER_BOOST_RECOVERY_SPEED = 40; // px/s
 // Ab diesem Abstand gilt der Jäger als "hat aufgeholt" (= Treffer). Bei Normalgröße
 // sitzt sein Maul dann genau am Hinterteil des Spielers.
 export const MIN_HUNTER_GAP = 40;
 // Maul-Animation: beginnt sich bei diesem (effektiven) Abstand zu öffnen …
-export const JAW_OPEN_START_GAP = 170;
+export const JAW_OPEN_START_GAP = 130;
 // … und ist hier ganz aufgerissen.
-export const JAW_FULL_OPEN_GAP = 85;
+export const JAW_FULL_OPEN_GAP = 70;
 // Nach einem Biss fällt der Jäger mit diesem Tempo zurück (statt wegzuteleportieren).
 export const HUNTER_RETREAT_SPEED = 380; // px/s
 
@@ -51,22 +69,17 @@ export const METEOR_SPEED = 300; // px/s
 export const METEOR_SIZE = 12;
 // Wachstum pro verschlungenem Meteoriten und Obergrenze (Faktor auf die Jäger-Größe).
 export const METEOR_GROWTH = 0.08;
-export const MAX_HUNTER_SCALE = 1.7;
-// Wie stark die Größe die Annäherungsrate erhöht: rate × (1 + (scale-1) × Faktor).
-export const HUNTER_SCALE_SPEED_FACTOR = 0.6;
-// Basis-Tempo, mit dem sich der Abstand verringert, pro Einheit Geschwindigkeits-
-// unterschied zwischen Jäger und Spieler (siehe hunter.ts).
-export const HUNTER_BASE_CATCH_UP_RATE = 160; // px/s
+export const MAX_HUNTER_SCALE = 1.4;
 
 // --- Hindernisse ---
 export const OBSTACLE_SPAWN_MARGIN = 40; // Abstand hinter dem rechten Bildrand beim Spawn
-export const OBSTACLE_SPAWN_INTERVAL_MIN = 1.1; // Sekunden
-export const OBSTACLE_SPAWN_INTERVAL_MAX = 2.2; // Sekunden
+export const OBSTACLE_SPAWN_INTERVAL_MIN = 2.4; // Sekunden
+export const OBSTACLE_SPAWN_INTERVAL_MAX = 3.6; // Sekunden
 // Fairness: Mindestabstand (in Sekunden Flugzeit, unabhängig vom Tempo) zwischen zwei
 // Hindernissen – sonst wird es bei hohem Tempo unmöglich, nach einer Landung erneut zu
 // springen bzw. von Springen auf Ducken umzuschalten.
-export const MIN_OBSTACLE_GAP_SECONDS = 0.85;
-export const MIN_OBSTACLE_SWITCH_GAP_SECONDS = 1.05;
+export const MIN_OBSTACLE_GAP_SECONDS = 1.7;
+export const MIN_OBSTACLE_SWITCH_GAP_SECONDS = 2.1;
 // Unterkante von Duck-Hindernissen über dem Boden: höher als der geduckte Spieler
 // (PLAYER_DUCK_HEIGHT), niedriger als der stehende (PLAYER_HEIGHT).
 export const OVERHEAD_CLEARANCE = 40;
@@ -89,6 +102,3 @@ export const PICKUP_Y_OFFSET = 55;
 export const BERRY_BONUS_POINTS = 50;
 
 export const BOOST_DURATION_SECONDS = 4;
-// Wird zur effektiven Spieler-Geschwindigkeit addiert, wodurch der Jäger relativ
-// langsamer wird und der Abstand während des Boosts wieder wächst (siehe hunter.ts).
-export const BOOST_SPEED_BONUS = 0.6;
